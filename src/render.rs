@@ -111,14 +111,15 @@ fn changes<T: PartialEq + Copy>(frames: &[Frame], pick: impl Fn(&Frame) -> T, sh
 
 /// The shapes of a tank in a 12 unit box, barrel up. Enemies: basic, fast (slim and pointed),
 /// power (thick barrel), armor (wide, with a plate that fades as it takes hits). The player
-/// gets the same body with more on it for each star: a heavier barrel, two barrels, then
-/// two barrels with armor on the front.
+/// follows the four models of the original: a small tank with a short barrel, then a longer
+/// barrel, a thick gun, and finally a full size armored body.
 fn sprite(player: bool, kind: u8) -> &'static str {
     const BASIC: &str = r#"<rect x="-6" y="-5" width="3" height="11" opacity=".7"/><rect x="3" y="-5" width="3" height="11" opacity=".7"/><rect x="-3" y="-3" width="6" height="9"/><rect x="-1" y="-6" width="2" height="5"/>"#;
     match (player, kind) {
-        (true, 1) => r#"<rect x="-6" y="-5" width="3" height="11" opacity=".7"/><rect x="3" y="-5" width="3" height="11" opacity=".7"/><rect x="-3" y="-3" width="6" height="9"/><rect x="-1.5" y="-6" width="3" height="5"/><rect x="-2.5" y="-3.5" width="5" height="2"/>"#,
-        (true, 2) => r#"<rect x="-6" y="-5" width="3" height="11" opacity=".7"/><rect x="3" y="-5" width="3" height="11" opacity=".7"/><rect x="-3" y="-3" width="6" height="9"/><rect x="-2.8" y="-6" width="1.8" height="5"/><rect x="1" y="-6" width="1.8" height="5"/>"#,
-        (true, 3) => r#"<rect x="-6" y="-6" width="3.5" height="12" opacity=".7"/><rect x="2.5" y="-6" width="3.5" height="12" opacity=".7"/><rect x="-3" y="-3" width="6" height="9"/><rect x="-2.8" y="-6" width="1.8" height="5"/><rect x="1" y="-6" width="1.8" height="5"/><rect x="-4.5" y="-3.5" width="9" height="2"/>"#,
+        (true, 0) => r#"<rect x="-5" y="-3" width="2" height="8" opacity=".7"/><rect x="3" y="-3" width="2" height="8" opacity=".7"/><rect x="-3" y="-2" width="6" height="7"/><rect x="-.5" y="-5" width="1" height="4"/>"#,
+        (true, 1) => r#"<rect x="-5" y="-4" width="2" height="10" opacity=".7"/><rect x="3" y="-4" width="2" height="10" opacity=".7"/><rect x="-3" y="-3" width="6" height="8"/><rect x="-.5" y="-6" width="1" height="6"/>"#,
+        (true, 2) => r#"<rect x="-6" y="-5" width="3" height="11" opacity=".7"/><rect x="3" y="-5" width="3" height="11" opacity=".7"/><rect x="-3" y="-3" width="6" height="9"/><rect x="-.5" y="-4" width="1" height="3"/><rect x="-1.5" y="-6" width="3" height="3"/>"#,
+        (true, 3) => r#"<rect x="-6" y="-6" width="3" height="12" opacity=".7"/><rect x="3" y="-6" width="3" height="12" opacity=".7"/><rect x="-4" y="-4" width="8" height="10"/><rect x="-1" y="-6" width="2" height="3"/>"#,
         (false, 1) => r#"<rect x="-5.5" y="-5" width="2" height="11" opacity=".7"/><rect x="3.5" y="-5" width="2" height="11" opacity=".7"/><polygon points="-3,6 -3,-2 0,-5 3,-2 3,6"/><rect x="-.5" y="-6" width="1" height="4"/>"#,
         (false, 2) => r#"<rect x="-6" y="-5" width="3" height="11" opacity=".7"/><rect x="3" y="-5" width="3" height="11" opacity=".7"/><rect x="-2.5" y="-2" width="5" height="8"/><rect x="-1.8" y="-6" width="3.6" height="5"/>"#,
         (false, 3) => r#"<rect x="-6" y="-6" width="3" height="12" opacity=".7"/><rect x="3" y="-6" width="3" height="12" opacity=".7"/><rect x="-4" y="-4" width="8" height="10"/><rect x="-1" y="-6" width="2" height="3"/>"#,
@@ -128,6 +129,9 @@ fn sprite(player: bool, kind: u8) -> &'static str {
 
 /// The colors flashing tanks alternate with.
 const FLASH: &str = "#e5484d";
+/// The two colors an armored tank flickers with while it has hits to spare.
+const GREEN: &str = "#2da44e";
+const YELLOW: &str = "#e7a21f";
 
 fn tank_svg(css: &mut Css, slot: usize, track: &Track, color: &str) -> String {
     let center = |f: &Frame| (f.x + SIZE / 2, f.y + SIZE / 2);
@@ -171,19 +175,28 @@ fn tank_svg(css: &mut Css, slot: usize, track: &Track, color: &str) -> String {
         }
         let name = format!("v{slot}_{n}");
         css.animate(&name, &stops);
-        let plate = if !track.player && kind == 3 {
-            let hp = |h: u8| format!("opacity:{}", [0.0, 0.0, 0.25, 0.4, 0.55][h.clamp(0, 4) as usize]);
-            let mut hp_stops = Stops::new();
-            for &(t, look) in &track.looks {
-                hp_stops.push((t as f32, hp(look.hp)));
+        if !track.player && kind == 3 && !flash {
+            // An armored tank flickers between two colors that say how many hits it has left.
+            let mut hps = String::new();
+            for hp in 1..=4u8 {
+                let mut hp_stops = Stops::new();
+                let mut last = None;
+                for &(t, look) in &track.looks {
+                    let shown = look.sprite == 3 && look.hp.clamp(1, 4) == hp;
+                    if last != Some(shown) {
+                        hp_stops.push((t as f32, format!("opacity:{}", shown as u8)));
+                        last = Some(shown);
+                    }
+                }
+                css.animate(&format!("hp{slot}_{n}_{hp}"), &hp_stops);
+                let flicker = if hp > 1 { format!(r#" class="ab{hp}""#) } else { String::new() };
+                write!(hps, r#"<g class="a hold hp{slot}_{n}_{hp}" opacity="0"><g{flicker} fill="{color}">{}</g></g>"#, sprite(false, 3)).unwrap();
             }
-            css.animate(&format!("hp{slot}_{n}"), &hp_stops);
-            format!(r##"<rect class="a hold hp{slot}_{n}" x="-4" y="-4" width="8" height="10" fill="#fff" opacity="0"/>"##)
-        } else {
-            String::new()
-        };
+            write!(drawn, r#"<g class="a hold {name}" opacity="0">{hps}</g>"#).unwrap();
+            continue;
+        }
         let flashing = if flash { r#" class="fl""# } else { "" };
-        write!(drawn, r#"<g class="a hold {name}" opacity="0"><g{flashing} fill="{color}">{}{plate}</g></g>"#, sprite(track.player, kind)).unwrap();
+        write!(drawn, r#"<g class="a hold {name}" opacity="0"><g{flashing} fill="{color}">{}</g></g>"#, sprite(track.player, kind)).unwrap();
     }
 
     let first = &track.frames[0];
@@ -205,11 +218,15 @@ pub fn render(replay: &Replay, out: &Output) -> String {
     // Flashing tanks and the star blink on a short loop of their own.
     write!(
         css.text,
-        "@keyframes fl{{0%{{fill:{}}}50%{{fill:{FLASH}}}}}.fl{{animation:fl .4s steps(1) infinite}}@keyframes bk{{50%{{opacity:0}}}}.bk{{animation:bk .4s steps(1) infinite}}",
+        "@keyframes fl{{0%{{fill:{}}}50%{{fill:{FLASH}}}}}.fl{{animation:fl .267s steps(1) infinite}}@keyframes bk{{50%{{opacity:0}}}}.bk{{animation:bk .4s steps(1) infinite}}",
         colors.enemy
     )
     .unwrap();
-    css.text.push_str("@media (prefers-reduced-motion:reduce){.a,.fl,.bk{animation:none}}");
+    // Armored tanks flicker in the colors of the original: its hit points tell which pair.
+    for (hp, first, second) in [(4, colors.enemy.as_str(), GREEN), (3, colors.enemy.as_str(), YELLOW), (2, GREEN, YELLOW)] {
+        write!(css.text, "@keyframes ab{hp}{{0%{{fill:{first}}}50%{{fill:{second}}}66.667%{{fill:{first}}}83.333%{{fill:{second}}}}}.ab{hp}{{animation:ab{hp} .1s steps(1) infinite}}").unwrap();
+    }
+    css.text.push_str("@media (prefers-reduced-motion:reduce){.a,.fl,.bk,.ab2,.ab3,.ab4{animation:none}}");
 
     // Walls change color one hit point at a time. Open floor is not drawn.
     let mut walls = String::new();
@@ -251,7 +268,7 @@ pub fn render(replay: &Replay, out: &Output) -> String {
                 }
                 stops.push((t0, format!("opacity:1;{from}")));
                 stops.push((t1, format!("opacity:1;{to}")));
-                if shots.get(n + 1).map_or(true, |next| next.t0 as f32 > t1) {
+                if shots.get(n + 1).is_none_or(|next| next.t0 as f32 > t1) {
                     stops.push((t1 + 0.5, format!("opacity:0;{to}")));
                 }
             }
