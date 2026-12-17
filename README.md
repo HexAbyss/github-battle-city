@@ -2,7 +2,9 @@
 
 Your GitHub contribution graph as a Battle City battlefield: your tank fights enemy tanks, the contributions are the walls in the crossfire, and the match is written out as an animated SVG, like a contribution snake.
 
-The tanks are slow and imperfect. They hunt, flank and wander, miss shots, dodge, get destroyed and come back, and shoot walls to open space. A graph filled every day becomes a solid wall they dig through, and an empty one is an open field. The match is different every 12 hours and the same seed always gives the same file.
+Your tank is the yellow one. It has two jobs: destroy every contribution and destroy the 20 enemy tanks that come at it, three at a time. The enemies are the four kinds of the original game: basic, fast, power (fast bullets that break more wall) and armor (four hits to go down). Every so often one flashes, and shooting it drops a star. Each star upgrades your tank in three steps, like the original: faster bullets, two bullets at a time, then bullets that take two hit points off a wall. A lost tank loses its stars.
+
+The enemies hunt, flank and wander, miss shots, dodge and shoot walls to open space. Your tank aims at where an enemy will be, dodges bullets and shoots enemy bullets down. A graph filled every day becomes a solid wall they dig through, and an empty one is an open field. The loop ends when the last wall and the last enemy are gone, so its length depends on the graph: about two to three minutes for a typical year, and five minutes at most. The match is different every 12 hours and the same seed always gives the same file.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/HexAbyss/github-battle-city/output/battle-city-dark.svg" />
