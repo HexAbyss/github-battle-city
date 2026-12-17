@@ -26,7 +26,7 @@ jobs:
         run: |
           test -s dist/battle-city.svg
           test -s dist/battle-city-dark.svg
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: battle-city
           path: dist
