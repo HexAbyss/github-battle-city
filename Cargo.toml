@@ -1,0 +1,10 @@
+[package]
+name = "github-battle-city"
+version = "0.1.0"
+edition = "2021"
+description = "A tank plays Battle City on your GitHub contribution graph."
+license = "MIT"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
