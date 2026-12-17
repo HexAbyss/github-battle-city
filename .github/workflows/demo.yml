@@ -7,7 +7,7 @@ on:
     - cron: "0 */12 * * *"
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feat/demo] # TEMP: feat/demo only to test before merging
 
 concurrency:
   group: demo

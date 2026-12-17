@@ -2,13 +2,11 @@
 
 A tank plays Battle City on your GitHub contribution graph and the match is written out as an animated SVG, like a contribution snake.
 
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/HexAbyss/github-battle-city/output/battle-city-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/HexAbyss/github-battle-city/output/battle-city.svg" />
   <img alt="A tank clearing a GitHub contribution graph" src="https://raw.githubusercontent.com/HexAbyss/github-battle-city/output/battle-city.svg" />
 </picture>
-
 
 ## Usage
 
