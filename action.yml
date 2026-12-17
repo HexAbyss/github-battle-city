@@ -2,6 +2,10 @@ name: "Battle City contribution graph"
 description: "Your GitHub contribution graph as a Battle City battlefield: tanks fight around the contributions and the match is written out as an animated SVG."
 author: "HexAbyss"
 
+branding:
+  icon: "crosshair"
+  color: "yellow"
+
 inputs:
   github_user_name:
     description: "GitHub user whose contribution graph is used. Defaults to the owner of the repository running the workflow."

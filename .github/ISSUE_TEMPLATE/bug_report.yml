@@ -1,0 +1,42 @@
+name: Bug report
+description: The action fails or the SVG looks wrong
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please read [Support](https://github.com/HexAbyss/github-battle-city/blob/main/SUPPORT.md) first. Most problems are caching or the token.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The tag or commit you use in `uses:`.
+      placeholder: e.g. main, v1.0.0
+    validations:
+      required: true
+  - type: textarea
+    id: outputs
+    attributes:
+      label: Your `outputs` lines
+      description: The output specs from your workflow, with their options.
+      render: yaml
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you got. If the match looks wrong, say the seed and roughly when it happens, and attach the SVG if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Workflow log
+      description: The relevant part of the log. The action prints how long the match is and how many times each side was destroyed.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checked
+      options:
+        - label: I waited a few minutes for the image cache and the workflow ran without errors.
+        - label: I did not paste a token or any secret above.

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Help with a workflow or an image
+    url: https://github.com/HexAbyss/github-battle-city/blob/main/SUPPORT.md
+    about: Steps to check before opening an issue
+  - name: Security problem
+    url: https://github.com/HexAbyss/github-battle-city/security/advisories/new
+    about: Please report it privately
