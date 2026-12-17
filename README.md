@@ -10,7 +10,7 @@ A tank plays Battle City on your GitHub contribution graph and the match is writ
 
 ## Usage
 
-Add a workflow to your profile repository (the one named like your user). It builds the images every day and publishes them to an `output` branch.
+Add a workflow to your profile repository (the one named like your user). It builds the images every 12 hours and publishes them to an `output` branch.
 
 ```yaml
 # .github/workflows/battle-city.yml
