@@ -34,7 +34,7 @@ jobs:
           # Optional. One file per line, options as a query string:
           #   palette      github, github-dark or github-light
           #   color_tank   tank color, hex like #2f6feb
-          #   color_walls  5 hex colors, open floor first, then walls from level 1 to 4
+          #   color_walls  5 hex colors, the first (floor) is ignored because the floor is transparent, then walls from level 1 to 4
           outputs: |
             dist/battle-city.svg
             dist/battle-city-dark.svg?palette=github-dark
