@@ -2,15 +2,16 @@
 //! shows the file through `<img>` where scripts do not run. Times are ticks, the keyframe
 //! percentages are tick / TICKS, and each tank, bullet slot and explosion slot is one element.
 
-use crate::battle::{Dir, Frame, Replay, Track, SUB, TICKS};
+use crate::battle::{Dir, Frame, Replay, Track, SIZE, SUB, TICKS};
 use crate::output::{Output, Palette};
 use std::fmt::Write;
 
-const TILE: f32 = 8.0;
-const PAD: f32 = 8.0;
+const TILE: f32 = 7.0;
+/// One tile around the arena, so a bullet that leaves it ends at the edge of the image.
+const PAD: f32 = TILE;
 const TICK_SECS: f32 = 0.05;
-/// The tank sprite is drawn in a 12 unit box and fills its 16 unit footprint.
-const TANK_SCALE: f32 = 16.0 / 12.0;
+/// The tank sprite is drawn in a 12 unit box and fills its footprint of 3 tiles.
+const TANK_SCALE: f32 = 3.0 * TILE / 12.0;
 const EXPLOSION: u32 = 8;
 
 type Stops = Vec<(f32, String)>;
@@ -105,7 +106,7 @@ fn changes<T: PartialEq + Copy>(frames: &[Frame], pick: impl Fn(&Frame) -> T, sh
 }
 
 fn tank_svg(css: &mut String, slot: usize, track: &Track, color: &str) -> String {
-    let center = |f: &Frame| (f.x + 4, f.y + 4);
+    let center = |f: &Frame| (f.x + SIZE / 2, f.y + SIZE / 2);
     let mut points: Vec<_> = track
         .frames
         .iter()
@@ -124,7 +125,7 @@ fn tank_svg(css: &mut String, slot: usize, track: &Track, color: &str) -> String
     let first = &track.frames[0];
     let (x, y) = (px(center(first).0), px(center(first).1));
     format!(
-        r#"<g class="a lin tp{slot}" transform="translate({x:.1} {y:.1})"><g class="a hold ta{slot}"><g class="a hold tr{slot}"><g transform="scale({TANK_SCALE:.3})" fill="{color}"><rect x="-6" y="-6" width="3" height="12" opacity=".7"/><rect x="3" y="-6" width="3" height="12" opacity=".7"/><rect x="-3" y="-4" width="6" height="8"/><rect x="-1" y="-8" width="2" height="5"/></g></g></g></g>
+        r#"<g class="a lin tp{slot}" transform="translate({x:.1} {y:.1})"><g class="a hold ta{slot}"><g class="a hold tr{slot}"><g transform="scale({TANK_SCALE:.3})" fill="{color}"><rect x="-6" y="-5" width="3" height="11" opacity=".7"/><rect x="3" y="-5" width="3" height="11" opacity=".7"/><rect x="-3" y="-3" width="6" height="9"/><rect x="-1" y="-6" width="2" height="5"/></g></g></g></g>
 "#
     )
 }
@@ -177,7 +178,7 @@ pub fn render(replay: &Replay, out: &Output) -> String {
         }
         if !stops.is_empty() {
             animate(&mut css, &format!("bu{slot}"), &stops);
-            write!(bullets, r#"<g class="a lin bu{slot}" opacity="0"><rect x="-1.5" y="-1.5" width="3" height="3" fill="{color}"/></g>"#).unwrap();
+            write!(bullets, r#"<g class="a lin bu{slot}" opacity="0"><rect x="-1.25" y="-1.25" width="2.5" height="2.5" fill="{color}"/></g>"#).unwrap();
         }
 
         let mut stops = Stops::new();
@@ -190,7 +191,7 @@ pub fn render(replay: &Replay, out: &Output) -> String {
         }
         if !stops.is_empty() {
             animate(&mut css, &format!("ex{slot}"), &stops);
-            write!(explosions, r##"<g class="a lin ex{slot}" opacity="0"><circle r="8" fill="#ff9d2e"/><circle r="4" fill="#fff4c2"/></g>"##).unwrap();
+            write!(explosions, r##"<g class="a lin ex{slot}" opacity="0"><circle r="7" fill="#ff9d2e"/><circle r="3.5" fill="#fff4c2"/></g>"##).unwrap();
         }
     }
 
