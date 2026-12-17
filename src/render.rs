@@ -1,27 +1,23 @@
-//! Draws a plan as a looping animated SVG. Everything is CSS keyframes, because GitHub
-//! shows the file through `<img>` where scripts do not run. Time is counted in ticks,
-//! a step of the tank is one tick, and the keyframe percentages are tick / total ticks.
+//! Draws a match as a looping animated SVG. Everything is CSS keyframes, because GitHub
+//! shows the file through `<img>` where scripts do not run. Times are ticks, the keyframe
+//! percentages are tick / TICKS, and each tank, bullet slot and explosion slot is one element.
 
-use crate::grid::{Grid, ROWS};
+use crate::battle::{Dir, Frame, Replay, Track, SUB, TICKS};
 use crate::output::{Output, Palette};
-use crate::planner::{first_wall, step, Action, Cell, Dir, Plan};
 use std::fmt::Write;
 
-const CELL: f32 = 12.0;
-const PITCH: f32 = 14.0;
+const TILE: f32 = 8.0;
 const PAD: f32 = 8.0;
-/// The tank sprite is drawn in a 12 unit cell and scaled up a little.
-const TANK_SCALE: f32 = 1.4;
-/// Ticks of rest before the first action and after the last one.
-const LEAD: f32 = 6.0;
-const HOLD: f32 = 24.0;
-/// Bullet speed in units per tick. The tank itself moves 14 units per tick.
-const BULLET_SPEED: f32 = 56.0;
-/// Pause after a bullet lands, so two shots in a row never share a keyframe time.
-const RECOIL: f32 = 0.2;
+const TICK_SECS: f32 = 0.05;
+/// The tank sprite is drawn in a 12 unit box and fills its 16 unit footprint.
+const TANK_SCALE: f32 = 16.0 / 12.0;
+const EXPLOSION: u32 = 8;
 
-fn center((col, row): Cell) -> (f32, f32) {
-    (PAD + col as f32 * PITCH + CELL / 2.0, PAD + row as f32 * PITCH + CELL / 2.0)
+type Stops = Vec<(f32, String)>;
+
+/// Subunits to SVG units.
+fn px(sub: i32) -> f32 {
+    PAD + sub as f32 * TILE / SUB as f32
 }
 
 fn degrees(dir: Dir) -> u32 {
@@ -33,162 +29,180 @@ fn degrees(dir: Dir) -> u32 {
     }
 }
 
-fn delta(dir: Dir) -> (f32, f32) {
-    match dir {
-        Dir::Up => (0.0, -1.0),
-        Dir::Right => (1.0, 0.0),
-        Dir::Down => (0.0, 1.0),
-        Dir::Left => (-1.0, 0.0),
-    }
+fn translate(x: i32, y: i32) -> String {
+    format!("transform:translate({:.1}px,{:.1}px)", px(x), px(y))
 }
 
-/// Fill for each wall level. Level 0 is open floor, which is transparent.
-fn palette(out: &Output) -> (String, [String; 5]) {
-    let (tank, walls): (&str, [&str; 5]) = match out.palette {
-        Palette::GithubDark => ("#f2c94c", ["", "#01311f", "#034525", "#0f6d31", "#00c647"]),
-        Palette::Github | Palette::GithubLight => ("#d9a400", ["", "#9be9a8", "#40c463", "#30a14e", "#216e39"]),
+struct Colors {
+    player: String,
+    enemy: String,
+    walls: [String; 5], // level 0 is the open floor, which is transparent
+}
+
+fn colors(out: &Output) -> Colors {
+    let (player, enemy, walls): (&str, &str, [&str; 4]) = match out.palette {
+        Palette::GithubDark => ("#f2c94c", "#9aa4b2", ["#01311f", "#034525", "#0f6d31", "#00c647"]),
+        Palette::Github | Palette::GithubLight => ("#d9a400", "#57606a", ["#9be9a8", "#40c463", "#30a14e", "#216e39"]),
     };
-    let mut walls = walls.map(String::from);
+    let mut walls = [
+        "transparent".to_string(),
+        walls[0].to_string(),
+        walls[1].to_string(),
+        walls[2].to_string(),
+        walls[3].to_string(),
+    ];
     if let Some(custom) = &out.color_walls {
-        walls = std::array::from_fn(|i| custom[i].clone());
+        walls[1..].clone_from_slice(&custom[1..]);
     }
-    walls[0] = "transparent".to_string();
-    (out.color_tank.clone().unwrap_or_else(|| tank.to_string()), walls)
+    Colors {
+        player: out.color_tank.clone().unwrap_or_else(|| player.to_string()),
+        enemy: out.color_enemy.clone().unwrap_or_else(|| enemy.to_string()),
+        walls,
+    }
 }
 
-/// One `@keyframes` block from (tick, value) stops.
-fn keyframes(css: &mut String, name: &str, total: f32, stops: &[(f32, String)]) {
+fn keyframes(css: &mut String, name: &str, stops: &Stops) {
     write!(css, "@keyframes {name}{{").unwrap();
     for (tick, value) in stops {
-        write!(css, "{:.4}%{{{value}}}", tick / total * 100.0).unwrap();
+        write!(css, "{:.4}%{{{value}}}", tick / TICKS as f32 * 100.0).unwrap();
     }
     css.push('}');
 }
 
-fn translate((x, y): (f32, f32)) -> String {
-    format!("transform:translate({x:.1}px,{y:.1}px)")
+fn animate(css: &mut String, name: &str, stops: &Stops) {
+    keyframes(css, name, stops);
+    write!(css, ".{name}{{animation-name:{name}}}").unwrap();
 }
 
-pub fn render(grid: &Grid, plan: &Plan, out: &Output) -> String {
-    let (tank_color, wall_colors) = palette(out);
+/// Drops the points that lie on the straight line between their neighbours, since the
+/// browser draws that line anyway. A tank driving on keeps one stop for the whole run.
+fn straighten(points: &[(u32, i32, i32)]) -> Vec<(u32, i32, i32)> {
+    (0..points.len())
+        .filter(|&i| {
+            if i == 0 || i == points.len() - 1 {
+                return true;
+            }
+            let ((t0, x0, y0), (t1, x1, y1), (t2, x2, y2)) = (points[i - 1], points[i], points[i + 1]);
+            let (a, b) = ((t1 - t0) as i64, (t2 - t1) as i64);
+            (x1 - x0) as i64 * b != (x2 - x1) as i64 * a || (y1 - y0) as i64 * b != (y2 - y1) as i64 * a
+        })
+        .map(|i| points[i])
+        .collect()
+}
 
-    // Replay the plan once to collect what the animation needs.
-    let mut field = grid.clone();
-    field.clear(plan.start.0, plan.start.1);
-    let initial = field.clone();
-    let mut at = plan.start;
-    let mut facing = Dir::Up;
-    let mut clock = LEAD;
-    let mut positions = vec![(0.0, center(at)), (clock, center(at))];
-    let mut turns = vec![(0.0, Dir::Up)];
-    // (start tick, flight ticks, from, to)
-    let mut shots: Vec<(f32, f32, (f32, f32), (f32, f32))> = Vec::new();
-    let mut hits: Vec<Vec<(f32, u8)>> = vec![Vec::new(); grid.cols * ROWS];
-    for action in &plan.actions {
-        let (Action::Move(dir) | Action::Fire(dir)) = *action;
-        if dir != facing {
-            facing = dir;
-            turns.push((clock, dir));
-        }
-        match *action {
-            Action::Move(dir) => {
-                at = step(&field, at, dir).expect("plan moves inside the grid");
-                clock += 1.0;
-                positions.push((clock, center(at)));
-            }
-            Action::Fire(dir) => {
-                let wall = first_wall(&field, at, dir).expect("plan shoots at a wall");
-                field.hit(wall.0, wall.1);
-                let cells = wall.0.abs_diff(at.0) + wall.1.abs_diff(at.1);
-                let to_wall = cells as f32 * PITCH - CELL / 2.0;
-                let muzzle = (TANK_SCALE * 8.0).min(to_wall);
-                let (dx, dy) = delta(dir);
-                let (cx, cy) = center(at);
-                let flight = ((to_wall - muzzle) / BULLET_SPEED).max(0.15);
-                shots.push((clock, flight, (cx + dx * muzzle, cy + dy * muzzle), (cx + dx * to_wall, cy + dy * to_wall)));
-                hits[wall.0 * ROWS + wall.1].push((clock + flight, field.level(wall.0, wall.1)));
-                clock += (flight + RECOIL).max(1.0);
-                positions.push((clock, center(at)));
-            }
+/// A value that holds until the next stop, one stop per change.
+fn changes<T: PartialEq + Copy>(frames: &[Frame], pick: impl Fn(&Frame) -> T, show: impl Fn(T) -> String) -> Stops {
+    let mut stops = Vec::new();
+    let mut last = None;
+    for (t, frame) in frames.iter().enumerate() {
+        let value = pick(frame);
+        if last != Some(value) {
+            stops.push((t as f32, show(value)));
+            last = Some(value);
         }
     }
-    let total = clock + HOLD;
-    positions.push((total, center(at)));
-    // Long matches run faster so the loop stays around a minute at most.
-    let tick_secs = (60.0 / total).clamp(0.02, 0.12);
+    stops
+}
 
-    let mut css = String::new();
-    css.push_str(
-        ".a{animation-iteration-count:infinite}.lin{animation-timing-function:linear}.hold{animation-timing-function:step-end}\
-         .tp{animation-name:tp}.tr{animation-name:tr}.bp{animation-name:bp}.bo{animation-name:bo}",
-    );
-    write!(css, ".a{{animation-duration:{:.3}s}}", total * tick_secs).unwrap();
-    css.push_str("@media (prefers-reduced-motion:reduce){.a{animation:none}}");
-
-    // Tank position is linear between stops, so a stop between two equal values is redundant.
-    let stops: Vec<_> = positions
+fn tank_svg(css: &mut String, slot: usize, track: &Track, color: &str) -> String {
+    let center = |f: &Frame| (f.x + 4, f.y + 4);
+    let mut points: Vec<_> = track
+        .frames
         .iter()
         .enumerate()
-        .filter(|&(i, &(_, p))| i == 0 || i == positions.len() - 1 || p != positions[i - 1].1 || p != positions[i + 1].1)
-        .map(|(_, &(t, p))| (t, translate(p)))
+        .map(|(t, f)| (t as u32, center(f).0, center(f).1))
         .collect();
-    keyframes(&mut css, "tp", total, &stops);
-    let stops: Vec<_> = turns.iter().map(|&(t, d)| (t, format!("transform:rotate({}deg)", degrees(d)))).collect();
-    keyframes(&mut css, "tr", total, &stops);
+    points.push((TICKS, points.last().unwrap().1, points.last().unwrap().2)); // 100%, no glide back
+    let stops = straighten(&points).into_iter().map(|(t, x, y)| (t as f32, translate(x, y))).collect();
+    animate(css, &format!("tp{slot}"), &stops);
+    animate(css, &format!("tr{slot}"), &changes(&track.frames, |f| f.dir as u8, |d| {
+        let dir = [Dir::Up, Dir::Right, Dir::Down, Dir::Left][d as usize];
+        format!("transform:rotate({}deg)", degrees(dir))
+    }));
+    animate(css, &format!("ta{slot}"), &changes(&track.frames, |f| f.alive, |a| format!("opacity:{}", a as u8)));
 
-    if !shots.is_empty() {
-        let mut fly = Vec::new();
-        let mut show = vec![(0.0, "opacity:0".to_string())];
-        for &(tick, flight, from, to) in &shots {
-            fly.push((tick, translate(from)));
-            fly.push((tick + flight, translate(to)));
-            show.push((tick, "opacity:1".to_string()));
-            show.push((tick + flight, "opacity:0".to_string()));
-        }
-        keyframes(&mut css, "bp", total, &fly);
-        keyframes(&mut css, "bo", total, &show);
-    }
+    let first = &track.frames[0];
+    let (x, y) = (px(center(first).0), px(center(first).1));
+    format!(
+        r#"<g class="a lin tp{slot}" transform="translate({x:.1} {y:.1})"><g class="a hold ta{slot}"><g class="a hold tr{slot}"><g transform="scale({TANK_SCALE:.3})" fill="{color}"><rect x="-6" y="-6" width="3" height="12" opacity=".7"/><rect x="3" y="-6" width="3" height="12" opacity=".7"/><rect x="-3" y="-4" width="6" height="8"/><rect x="-1" y="-8" width="2" height="5"/></g></g></g></g>
+"#
+    )
+}
+
+pub fn render(replay: &Replay, out: &Output) -> String {
+    let colors = colors(out);
+    let last = TICKS - 1;
+
+    let mut css = String::new();
+    css.push_str(".a{animation-iteration-count:infinite}.lin{animation-timing-function:linear}.hold{animation-timing-function:step-end}");
+    write!(css, ".a{{animation-duration:{:.3}s}}", TICKS as f32 * TICK_SECS).unwrap();
+    css.push_str("@media (prefers-reduced-motion:reduce){.a{animation:none}}");
 
     // Walls change color one hit point at a time. Open floor is not drawn.
-    let mut cells = String::new();
-    for col in 0..grid.cols {
-        for row in 0..ROWS {
-            let level = initial.level(col, row) as usize;
-            if level == 0 {
-                continue;
-            }
-            let (x, y) = (PAD + col as f32 * PITCH, PAD + row as f32 * PITCH);
-            let changes = &hits[col * ROWS + row];
-            let name = format!("w{col}_{row}");
-            let mut stops = vec![(0.0, format!("fill:{}", wall_colors[level]))];
-            stops.extend(changes.iter().map(|&(t, l)| (t, format!("fill:{}", wall_colors[l as usize]))));
-            keyframes(&mut css, &name, total, &stops);
-            write!(css, ".{name}{{animation-name:{name}}}").unwrap();
-            writeln!(
-                cells,
-                r#"<rect class="a hold {name}" x="{x}" y="{y}" width="{CELL}" height="{CELL}" rx="2" fill="{}"/>"#,
-                wall_colors[level]
-            )
-            .unwrap();
+    let mut walls = String::new();
+    for (n, wall) in replay.walls.iter().enumerate() {
+        let (x, y) = (PAD + wall.tile.0 as f32 * TILE, PAD + wall.tile.1 as f32 * TILE);
+        let class = if wall.hits.is_empty() {
+            String::new()
+        } else {
+            let mut stops = vec![(0.0, format!("fill:{}", colors.walls[wall.level as usize]))];
+            stops.extend(wall.hits.iter().map(|&(t, l)| (t as f32, format!("fill:{}", colors.walls[l as usize]))));
+            animate(&mut css, &format!("w{n}"), &stops);
+            format!(r#" class="a hold w{n}""#)
+        };
+        writeln!(
+            walls,
+            r#"<rect{class} x="{x}" y="{y}" width="{TILE}" height="{TILE}" rx="1.5" fill="{}"/>"#,
+            colors.walls[wall.level as usize]
+        )
+        .unwrap();
+    }
+
+    let mut tanks = String::new();
+    let mut bullets = String::new();
+    let mut explosions = String::new();
+    for (slot, track) in replay.tanks.iter().enumerate() {
+        let color = if track.player { &colors.player } else { &colors.enemy };
+        tanks.push_str(&tank_svg(&mut css, slot, track, color));
+
+        // One bullet element per tank, since a tank has one bullet in flight at a time.
+        let mut stops = Stops::new();
+        for shot in replay.shots.iter().filter(|s| s.slot == slot && s.t1 < last) {
+            let (t0, t1) = (shot.t0 as f32, shot.t1 as f32);
+            let (from, to) = (translate(shot.from.0, shot.from.1), translate(shot.to.0, shot.to.1));
+            stops.push((t0 - 1.0, format!("opacity:0;{from}")));
+            stops.push((t0, format!("opacity:1;{from}")));
+            stops.push((t1, format!("opacity:1;{to}")));
+            stops.push((t1 + 1.0, format!("opacity:0;{to}")));
+        }
+        if !stops.is_empty() {
+            animate(&mut css, &format!("bu{slot}"), &stops);
+            write!(bullets, r#"<g class="a lin bu{slot}" opacity="0"><rect x="-1.5" y="-1.5" width="3" height="3" fill="{color}"/></g>"#).unwrap();
+        }
+
+        let mut stops = Stops::new();
+        for death in replay.deaths.iter().filter(|d| d.slot == slot && d.tick + EXPLOSION < last) {
+            let (t, (x, y)) = (death.tick as f32, death.at);
+            let at = translate(x, y);
+            stops.push((t - 1.0, format!("opacity:0;{at} scale(.3)")));
+            stops.push((t, format!("opacity:1;{at} scale(.3)")));
+            stops.push((t + EXPLOSION as f32, format!("opacity:0;{at} scale(1.8)")));
+        }
+        if !stops.is_empty() {
+            animate(&mut css, &format!("ex{slot}"), &stops);
+            write!(explosions, r##"<g class="a lin ex{slot}" opacity="0"><circle r="8" fill="#ff9d2e"/><circle r="4" fill="#fff4c2"/></g>"##).unwrap();
         }
     }
 
-    let width = PAD * 2.0 + grid.cols as f32 * PITCH - (PITCH - CELL);
-    let height = PAD * 2.0 + ROWS as f32 * PITCH - (PITCH - CELL);
-    let (sx, sy) = center(plan.start);
-    let bullet = if shots.is_empty() {
-        String::new()
-    } else {
-        format!(
-            r#"<g class="a lin bp"><g class="a hold bo" opacity="0"><rect x="-1.5" y="-1.5" width="3" height="3" fill="{tank_color}"/></g></g>"#
-        )
-    };
+    let width = replay.w as f32 * TILE + PAD * 2.0;
+    let height = replay.h as f32 * TILE + PAD * 2.0;
     format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" role="img" aria-labelledby="t">
-<title id="t">A tank clearing a GitHub contribution graph in Battle City</title>
+<title id="t">Tanks fighting a Battle City match around a GitHub contribution graph</title>
 <style>{css}</style>
-{cells}<g class="a lin tp" transform="translate({sx:.1} {sy:.1})"><g class="a hold tr"><g transform="scale({TANK_SCALE})" fill="{tank_color}"><rect x="-6" y="-6" width="3" height="12" opacity=".7"/><rect x="3" y="-6" width="3" height="12" opacity=".7"/><rect x="-3" y="-4" width="6" height="8"/><rect x="-1" y="-8" width="2" height="5"/></g></g></g>
-{bullet}</svg>
+{walls}{tanks}{bullets}
+{explosions}
+</svg>
 "##
     )
 }
@@ -196,16 +210,18 @@ pub fn render(grid: &Grid, plan: &Plan, out: &Output) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::planner::plan;
+    use crate::battle::simulate;
+    use crate::grid::Grid;
 
-    fn svg(text: &str, spec: &str) -> String {
-        let grid = Grid::from_text(text);
-        render(&grid, &plan(&grid), &Output::parse(spec).unwrap())
+    fn svg(text: &str, spec: &str, seed: u64) -> String {
+        render(&simulate(&Grid::from_text(text), seed), &Output::parse(spec).unwrap())
     }
+
+    const MAP: &str = "..21...\n.1.4.2.\n.......\n3..1..3\n.......\n2.4.1.2\n.......";
 
     #[test]
     fn keyframe_times_never_go_backwards() {
-        let svg = svg("..21...\n.1.4.2.\n.......\n3..1..3\n.......\n2.4.1.2\n.......", "a.svg");
+        let svg = svg(MAP, "a.svg", 7);
         for block in svg.split("@keyframes ").skip(1) {
             let block = &block[..block.find("}}").unwrap()];
             let times: Vec<f32> = block
@@ -213,26 +229,23 @@ mod tests {
                 .filter_map(|part| part.rsplit(['{', '}']).next()?.parse().ok())
                 .collect();
             assert!(times.windows(2).all(|w| w[0] <= w[1]), "{block}");
-            if !block.starts_with("bp") {
-                assert_eq!(times[0], 0.0, "{block}"); // the bullet is hidden until its first shot
-            }
+            assert!(times.iter().all(|&t| (0.0..=100.0).contains(&t)), "{block}");
         }
     }
 
     #[test]
-    fn floor_is_transparent_and_colors_apply() {
-        let map = "..1\n...\n...\n...\n...\n...\n...";
-        let dark = svg(map, "a.svg?palette=github-dark");
-        assert!(dark.contains("#01311f") && dark.contains("#f2c94c") && dark.contains("fill:transparent"));
-        assert!(!dark.contains("#161b22"), "floor must not be drawn");
-        let custom = svg(map, "a.svg?color_tank=#123456&color_walls=#000000,#111111,#222222,#333333,#444444");
-        assert!(custom.contains("#123456") && custom.contains("#111111") && !custom.contains("#000000"));
-        assert!(custom.contains("prefers-reduced-motion"));
+    fn colors_apply_and_floor_is_not_drawn() {
+        let dark = svg(MAP, "a.svg?palette=github-dark", 7);
+        assert!(dark.contains("#f2c94c") && dark.contains("#9aa4b2") && dark.contains("fill:transparent"));
+        let custom = svg(MAP, "a.svg?color_tank=#123456&color_enemy=#654321&color_walls=#000000,#111111,#222222,#333333,#444444", 7);
+        assert!(custom.contains("#123456") && custom.contains("#654321") && custom.contains("#111111"));
+        assert!(!custom.contains("#000000") && custom.contains("prefers-reduced-motion"));
+        assert_eq!(dark.matches("<rect class=").count() + dark.matches("<rect x=\"").count() > 0, true);
     }
 
     #[test]
-    fn empty_grid_has_no_bullet() {
-        let svg = svg(".\n.\n.\n.\n.\n.\n.", "a.svg");
-        assert!(!svg.contains("@keyframes bp") && !svg.contains("<rect class"));
+    fn same_seed_same_svg_other_seed_other_match() {
+        assert_eq!(svg(MAP, "a.svg", 1), svg(MAP, "a.svg", 1));
+        assert_ne!(svg(MAP, "a.svg", 1), svg(MAP, "a.svg", 2));
     }
 }

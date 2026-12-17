@@ -80,20 +80,6 @@ impl Grid {
         self.cells[col * ROWS + row]
     }
 
-    /// A bullet lands on the wall: one hit point less.
-    pub fn hit(&mut self, col: usize, row: usize) {
-        let cell = &mut self.cells[col * ROWS + row];
-        *cell = cell.saturating_sub(1);
-    }
-
-    pub fn clear(&mut self, col: usize, row: usize) {
-        self.cells[col * ROWS + row] = 0;
-    }
-
-    pub fn walls_left(&self) -> usize {
-        self.cells.iter().filter(|&&level| level > 0).count()
-    }
-
     /// Builds a grid from the text `Display` prints, for tests.
     #[cfg(test)]
     pub fn from_text(text: &str) -> Grid {

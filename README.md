@@ -1,6 +1,8 @@
 # github-battle-city
 
-A tank plays Battle City on your GitHub contribution graph and the match is written out as an animated SVG, like a contribution snake.
+Your GitHub contribution graph as a Battle City battlefield: your tank fights enemy tanks, the contributions are the walls in the crossfire, and the match is written out as an animated SVG, like a contribution snake.
+
+The tanks are slow and imperfect. They hunt, flank and wander, miss shots, dodge, get destroyed and come back, and shoot walls to open space. A graph filled every day becomes a solid wall they dig through, and an empty one is an open field. The match is different every 12 hours and the same seed always gives the same file.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/HexAbyss/github-battle-city/output/battle-city-dark.svg" />
@@ -37,7 +39,9 @@ jobs:
 
           # Optional. One file per line, options as a query string:
           #   palette      github, github-dark or github-light
-          #   color_tank   tank color, hex like #2f6feb
+          #   color_tank   your tank color, hex like #2f6feb
+          #   color_enemy  enemy tanks color, hex
+          #   seed         a number, fixes the match (by default it changes every 12 hours)
           #   color_walls  5 hex colors, the first (floor) is ignored because the floor is transparent, then walls from level 1 to 4
           outputs: |
             dist/battle-city.svg

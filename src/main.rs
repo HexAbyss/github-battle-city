@@ -1,6 +1,6 @@
+mod battle;
 mod grid;
 mod output;
-mod planner;
 mod render;
 
 use output::Output;
@@ -32,15 +32,20 @@ fn main() -> ExitCode {
         }
     };
 
-    let plan = planner::plan(&grid);
+    // The match changes every 12 hours with the date, and with the data. Light and dark
+    // images share the seed, so they show the same match.
+    let seed = base_seed(&json);
     if outputs.is_empty() {
         // shortcut: text dump for debugging when no output is requested.
         print!("{grid}");
-        println!("tank starts at {:?}, {} actions", plan.start, plan.actions.len());
+        let replay = battle::simulate(&grid, seed);
+        println!("{}", summary(&replay));
         return ExitCode::SUCCESS;
     }
     for output in &outputs {
-        let svg = render::render(&grid, &plan, output);
+        let replay = battle::simulate(&grid, output.seed.unwrap_or(seed));
+        eprintln!("{}: {}", output.path, summary(&replay));
+        let svg = render::render(&replay, output);
         let path = std::path::Path::new(&output.path);
         let written = path
             .parent()
@@ -52,4 +57,21 @@ fn main() -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+fn base_seed(json: &str) -> u64 {
+    let hash = json.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
+    let half_days = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() / (12 * 3600));
+    hash ^ half_days.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+}
+
+fn summary(replay: &battle::Replay) -> String {
+    format!(
+        "{} shots, {} wall hits, {} tanks destroyed",
+        replay.shots.len(),
+        replay.walls.iter().map(|w| w.hits.len()).sum::<usize>(),
+        replay.deaths.len()
+    )
 }
