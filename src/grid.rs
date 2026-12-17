@@ -6,7 +6,7 @@ use std::fmt;
 
 pub const ROWS: usize = 7;
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub struct Grid {
     pub cols: usize,
     cells: Vec<u8>, // column-major: index = col * ROWS + row
@@ -78,6 +78,36 @@ impl Grid {
 
     pub fn level(&self, col: usize, row: usize) -> u8 {
         self.cells[col * ROWS + row]
+    }
+
+    /// A bullet lands on the wall: one hit point less.
+    pub fn hit(&mut self, col: usize, row: usize) {
+        let cell = &mut self.cells[col * ROWS + row];
+        *cell = cell.saturating_sub(1);
+    }
+
+    pub fn clear(&mut self, col: usize, row: usize) {
+        self.cells[col * ROWS + row] = 0;
+    }
+
+    pub fn walls_left(&self) -> usize {
+        self.cells.iter().filter(|&&level| level > 0).count()
+    }
+
+    /// Builds a grid from the text `Display` prints, for tests.
+    #[cfg(test)]
+    pub fn from_text(text: &str) -> Grid {
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), ROWS);
+        let cols = lines[0].len();
+        let mut cells = vec![0; cols * ROWS];
+        for (row, line) in lines.iter().enumerate() {
+            assert_eq!(line.len(), cols);
+            for (col, ch) in line.chars().enumerate() {
+                cells[col * ROWS + row] = ch.to_digit(10).unwrap_or(0) as u8;
+            }
+        }
+        Grid { cols, cells }
     }
 }
 

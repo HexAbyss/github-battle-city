@@ -1,5 +1,7 @@
 mod grid;
 mod output;
+mod planner;
+mod render;
 
 use output::Output;
 use std::io::Read;
@@ -30,11 +32,24 @@ fn main() -> ExitCode {
         }
     };
 
+    let plan = planner::plan(&grid);
     if outputs.is_empty() {
-        // shortcut: text dump for debugging, until the SVG renderer exists.
+        // shortcut: text dump for debugging when no output is requested.
         print!("{grid}");
+        println!("tank starts at {:?}, {} actions", plan.start, plan.actions.len());
         return ExitCode::SUCCESS;
     }
-    eprintln!("the SVG renderer is not implemented yet, see issue #1");
-    ExitCode::FAILURE
+    for output in &outputs {
+        let svg = render::render(&grid, &plan, output);
+        let path = std::path::Path::new(&output.path);
+        let written = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|_| std::fs::write(path, svg));
+        if let Err(e) = written {
+            eprintln!("cannot write {}: {e}", output.path);
+            return ExitCode::FAILURE;
+        }
+    }
+    ExitCode::SUCCESS
 }

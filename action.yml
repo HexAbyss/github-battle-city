@@ -16,7 +16,7 @@ inputs:
       Files to generate, one per line. Each line can carry options as a query string:
         palette:      github, github-dark or github-light
         color_tank:   color of the tank, hex like #2f6feb
-        color_walls:  5 comma separated hex colors, open floor first, then walls from level 1 to 4
+        color_walls:  5 comma separated hex colors, the first (floor) is ignored because the floor is transparent, then walls from level 1 to 4
       Example:
         dist/battle-city.svg
         dist/battle-city-dark.svg?palette=github-dark

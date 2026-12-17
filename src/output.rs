@@ -13,7 +13,8 @@ pub struct Output {
     pub path: String,
     pub palette: Palette,
     pub color_tank: Option<String>,
-    /// Exactly 5 colors: open floor first, then walls from level 1 to 4.
+    /// Exactly 5 colors like the snake palettes. The first one (open floor) is ignored because
+    /// the floor is transparent, then come the walls from level 1 to 4.
     pub color_walls: Option<Vec<String>>,
 }
 
