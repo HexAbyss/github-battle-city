@@ -1,0 +1,56 @@
+name: "Battle City contribution graph"
+description: "A tank plays Battle City on a GitHub contribution graph and the match is written out as an animated SVG."
+author: "HexAbyss"
+
+inputs:
+  github_user_name:
+    description: "GitHub user whose contribution graph is used. Defaults to the owner of the repository running the workflow."
+    required: false
+    default: ${{ github.repository_owner }}
+  github_token:
+    description: "Token used to read the contribution graph. Defaults to the workflow token."
+    required: false
+    default: ${{ github.token }}
+  outputs:
+    description: |
+      Files to generate, one per line. Each line can carry options as a query string:
+        palette:      github, github-dark or github-light
+        color_tank:   color of the tank, hex like #2f6feb
+        color_walls:  5 comma separated hex colors, open floor first, then walls from level 1 to 4
+      Example:
+        dist/battle-city.svg
+        dist/battle-city-dark.svg?palette=github-dark
+    required: false
+    default: |
+      dist/battle-city.svg
+      dist/battle-city-dark.svg?palette=github-dark
+
+runs:
+  using: composite
+  steps:
+    - name: Fetch contribution graph
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+        LOGIN: ${{ inputs.github_user_name }}
+      run: |
+        gh api graphql -F login="$LOGIN" -f query="$(cat "$GITHUB_ACTION_PATH/query.graphql")" \
+          > "$RUNNER_TEMP/contributions.json"
+
+    # shortcut: builds from source on every run (about a minute), switch to a
+    # prebuilt release binary when the action has releases.
+    - name: Build
+      shell: bash
+      run: cargo build --release --locked --manifest-path "$GITHUB_ACTION_PATH/Cargo.toml"
+
+    - name: Generate
+      shell: bash
+      env:
+        OUTPUTS: ${{ inputs.outputs }}
+      run: |
+        specs=()
+        while IFS= read -r line; do
+          [ -n "$line" ] && specs+=("$line")
+        done <<< "$OUTPUTS"
+        "$GITHUB_ACTION_PATH/target/release/github-battle-city" "${specs[@]}" \
+          < "$RUNNER_TEMP/contributions.json"
