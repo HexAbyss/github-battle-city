@@ -69,9 +69,10 @@ fn base_seed(json: &str) -> u64 {
 
 fn summary(replay: &battle::Replay) -> String {
     format!(
-        "{} shots, {} wall hits, {} tanks destroyed",
+        "{} shots, {} wall hits, enemies destroyed {} times, the player {} times",
         replay.shots.len(),
         replay.walls.iter().map(|w| w.hits.len()).sum::<usize>(),
-        replay.deaths.len()
+        replay.deaths.iter().filter(|d| d.slot != 0).count(),
+        replay.deaths.iter().filter(|d| d.slot == 0).count()
     )
 }
