@@ -1,3 +1,5 @@
+<p align="center"><img src="art/github-battle-city-banner.png" alt="GitHub Battle City" width="720"></p>
+
 # github-battle-city
 
 Your GitHub contribution graph as a Battle City battlefield: your tank fights enemy tanks, the contributions are the walls in the crossfire, and the match is written out as an animated SVG, like a contribution snake.
@@ -69,6 +71,29 @@ Then use the images in your README, with dark mode support:
 
 With no `with:` block the action reads the repository owner's graph and writes the two default files above.
 
+### Private contributions
+
+The default `github.token` only sees public contributions. To count private ones too, create a personal access token that can read your profile, save it as a repository secret and pass it:
+
+```yaml
+        with:
+          github_token: ${{ secrets.PROFILE_TOKEN }}
+```
+
+Your profile must also have **Private contributions** turned on. The token is only used to read the contribution graph.
+
+### Pin a version
+
+`@main` follows every change. Use a release tag or a commit instead if you want updates to be your decision.
+
+## Gallery
+
+![Tanks fighting around the contributions, one of the enemies flashing](art/gallery/01-the-fight.png)
+
+![The yellow tank on its way to a star](art/gallery/02-a-star.png)
+
+![The last walls](art/gallery/03-last-walls.png)
+
 ## Development
 
 The binary takes the output specs as arguments and the GraphQL response for `query.graphql` on stdin. With no arguments it prints the grid as text.
@@ -76,3 +101,13 @@ The binary takes the output specs as arguments and the GraphQL response for `que
 ```sh
 gh api graphql -F login=<user> -f query="$(cat query.graphql)" | cargo run
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to help, [SUPPORT.md](SUPPORT.md) when something does not work and [SECURITY.md](SECURITY.md) to report a vulnerability. This project follows a short [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Art
+
+The images for sharing live in [art/](art/): the icon (PNG, SVG and `.ico`), a banner and a 1280x640 social preview. To use the social preview, upload it in the repository settings under **Social preview**.
+
+## License
+
+[MIT](LICENSE)
