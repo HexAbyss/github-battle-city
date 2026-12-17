@@ -13,6 +13,9 @@ pub struct Output {
     pub path: String,
     pub palette: Palette,
     pub color_tank: Option<String>,
+    pub color_enemy: Option<String>,
+    /// Fixes the match, so the same seed always gives the same SVG.
+    pub seed: Option<u64>,
     /// Exactly 5 colors like the snake palettes. The first one (open floor) is ignored because
     /// the floor is transparent, then come the walls from level 1 to 4.
     pub color_walls: Option<Vec<String>>,
@@ -28,6 +31,8 @@ impl Output {
             path: path.to_string(),
             palette: Palette::Github,
             color_tank: None,
+            color_enemy: None,
+            seed: None,
             color_walls: None,
         };
         for pair in query.split('&').filter(|p| !p.is_empty()) {
@@ -44,6 +49,8 @@ impl Output {
                     }
                 }
                 "color_tank" => out.color_tank = Some(color(value)?),
+                "color_enemy" => out.color_enemy = Some(color(value)?),
+                "seed" => out.seed = Some(value.parse().map_err(|_| format!("seed `{value}` is not a number"))?),
                 "color_walls" => {
                     let colors = value.split(',').map(color).collect::<Result<Vec<_>, _>>()?;
                     if colors.len() != 5 {
@@ -79,6 +86,7 @@ mod tests {
         assert_eq!(out.palette, Palette::Github);
         assert_eq!(out.color_tank, None);
         assert_eq!(out.color_walls, None);
+        assert_eq!(out.seed, None);
     }
 
     #[test]
@@ -90,6 +98,8 @@ mod tests {
         assert_eq!(out.palette, Palette::GithubDark);
         assert_eq!(out.color_tank.as_deref(), Some("#6ea8fe"));
         assert_eq!(out.color_walls.unwrap().len(), 5);
+        let out = Output::parse("a.svg?seed=42&color_enemy=#888888").unwrap();
+        assert_eq!((out.seed, out.color_enemy.as_deref()), (Some(42), Some("#888888")));
     }
 
     #[test]
@@ -104,6 +114,8 @@ mod tests {
             "a.svg?color_walls=#fff,#fff",
             "a.svg?size=3",
             "a.svg?palette",
+            "a.svg?seed=abc",
+            "a.svg?color_enemy=gray",
         ] {
             assert!(Output::parse(bad).is_err(), "{bad} should be rejected");
         }
