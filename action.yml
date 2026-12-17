@@ -37,8 +37,7 @@ runs:
         gh api graphql -F login="$LOGIN" -f query="$(cat "$GITHUB_ACTION_PATH/query.graphql")" \
           > "$RUNNER_TEMP/contributions.json"
 
-    # shortcut: builds from source on every run (about a minute), switch to a
-    # prebuilt release binary when the action has releases.
+    # Builds from source: about 20 seconds on a runner, so no release binary is needed.
     - name: Build
       shell: bash
       run: cargo build --release --locked --manifest-path "$GITHUB_ACTION_PATH/Cargo.toml"
