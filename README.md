@@ -36,7 +36,7 @@ jobs:
   generate:
     runs-on: ubuntu-latest
     steps:
-      - uses: HexAbyss/github-battle-city@main
+      - uses: HexAbyss/github-battle-city@v1
         with:
           # Optional. Defaults to the owner of this repository.
           github_user_name: ${{ github.repository_owner }}
@@ -84,7 +84,7 @@ Your profile must also have **Private contributions** turned on. The token is on
 
 ### Pin a version
 
-`@main` follows every change. Use a release tag or a commit instead if you want updates to be your decision.
+`@v1` gets compatible fixes as they are released. Use an exact tag like `@v1.0.0` or a commit if you want updates to be your decision.
 
 ## Gallery
 
