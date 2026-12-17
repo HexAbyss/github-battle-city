@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo test --locked
+
+  # Runs the action exactly as a user would, from this checkout.
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./
+      - name: Check the images exist
+        run: |
+          test -s dist/battle-city.svg
+          test -s dist/battle-city-dark.svg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: battle-city
+          path: dist
